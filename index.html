@@ -72,13 +72,14 @@ const hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join(' ');
 function log(m){const l=$('#lg');l.value+=`[${((Date.now()-t0)/1000).toFixed(1)}s] ${m}\n`;l.scrollTop=l.scrollHeight}
 function pkt(cmd,data=[]){const p=new Array(16).fill(0);p[0]=cmd;data.forEach((v,i)=>p[i+1]=v);p[15]=p.slice(0,15).reduce((a,b)=>a+b,0)&255;return Uint8Array.from(p)}
 const bcd=n=>((n/10|0)<<4)|(n%10);
-function dayTs(off){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-off);return Math.floor(d/1000)}
+function dayTs(off){const d=new Date();d.setDate(d.getDate()-off);return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/1000)}
 function le32(n){return [n&255,(n>>8)&255,(n>>16)&255,(n>>24)&255]}
 const big=id=>Uint8Array.from([0xbc,id,1,0,0xff,0,0xff]);
 const CMDS={
  bat:()=>pkt(0x03),
  hrset:()=>pkt(0x16,[1]),
  hrlog:()=>pkt(0x15,le32(dayTs(0))),
+ hrlog1:()=>pkt(0x15,le32(dayTs(1))),
  steps0:()=>pkt(0x43,[0,15,0,95,1]),
  steps1:()=>pkt(0x43,[1,15,0,95,1]),
  stress:()=>pkt(0x37,[0]),
@@ -129,7 +130,7 @@ $('#sx').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)||d.length>1
 $('#sb').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)){log('bad hex');return}send(btx,Uint8Array.from(d))};
 $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText($('#lg').value);log('copied')}catch(e){$('#lg').select();log('select-all done, copy manually')}};
 $('#cl').onclick=()=>{$('#lg').value=''};
-log('page ready v5. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
+log('page ready v6. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
 </script>
 </body>
 </html>
