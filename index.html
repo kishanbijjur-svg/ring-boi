@@ -114,7 +114,7 @@ async function go(all){ALL=all;log('button tapped, scanning'+(all?' (all devices
   try{const s2=await sv.getPrimaryService(B);btx=await s2.getCharacteristic(BTX);const brx=await s2.getCharacteristic(BRX);await brx.startNotifications();brx.addEventListener('characteristicvaluechanged',onBig)}catch(e){log('big-data service: '+e.message)}
   try{const di=await sv.getPrimaryService(0x180a);for(const [n,u] of [['hw',0x2a27],['fw',0x2a26]]){const v=await (await di.getCharacteristic(u)).readValue();log(n+': '+new TextDecoder().decode(v))}}catch(e){}
   ui(true);log('ready');
- }catch(e){log('connect failed: '+e.name+': '+e.message)}
+ }catch(e){log('connect failed: type='+typeof e+' str='+String(e)+' name='+(e&&e.name)+' msg='+(e&&e.message)+' json='+(function(){try{return JSON.stringify(e,Object.getOwnPropertyNames(Object(e)))}catch(x){return '?'}})())}
 }
 $('#bc').onclick=()=>go(false);$('#ba').onclick=()=>go(true);
 $('#bd').onclick=()=>{dev&&dev.gatt.connected&&dev.gatt.disconnect()};
@@ -128,7 +128,7 @@ $('#sx').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)||d.length>1
 $('#sb').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)){log('bad hex');return}send(btx,Uint8Array.from(d))};
 $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText($('#lg').value);log('copied')}catch(e){$('#lg').select();log('select-all done, copy manually')}};
 $('#cl').onclick=()=>{$('#lg').value=''};
-log('page ready v3. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
+log('page ready v4. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
 </script>
 </body>
 </html>
