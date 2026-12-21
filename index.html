@@ -27,7 +27,7 @@ svg{display:block;width:100%;height:80px;margin-top:12px}summary{font-size:17px;
 </style>
 </head>
 <body>
-<div class="row sp"><h1>Ring Log</h1><span class="mu" id="ver">v12</span></div>
+<div class="row sp"><h1>Ring Log</h1><span class="mu" id="ver">v13</span></div>
 <section>
 <button class="p" id="sync">Sync ring</button>
 <p id="st" class="mu" role="status" style="margin:10px 0 0">Close Crest fully first, then tap Sync.</p>
@@ -127,7 +127,7 @@ const errText=e=>(e&&e.message)||(e==null?'unknown error':String(e));
 
 async function sync(){if(busy)return;busy=true;$('#sync').disabled=true;hui();const ts=Date.now(),base=ymd(new Date()),out={},miss=[];let err=null;
  const day=d=>out[d]=out[d]||{date:d};
- try{await connect();await stopRaw();frames=[];
+ try{await connect();await stopRaw();await write(tx,pkt(0x6a,[1]));await wait(300);frames=[];
   msg('Reading battery...');const b=await ask(0,pkt(3),3,g=>g.length>0);if(b[0])info.bat=b[0][1];
   for(let i=0;i<DAYS;i++){const d=back(base,i);msg(`Reading day ${i+1} of ${DAYS}...`);
    let g=await ask(0,hrReq(d),0x15,multi);if(!g.length)miss.push('heart rate '+d);
@@ -203,11 +203,11 @@ $('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=
 /* ---------- hidden features ---------- */
 let sh=0,dbl=0,lastS=0,rawT=null,rn=0,r0=0;
 const lines=[];function lg(t){lines.push('['+new Date().toTimeString().slice(0,8)+'] '+t);if(lines.length>600)lines.shift();$('#lg').value=lines.join('\n');$('#lg').scrollTop=1e9}
-const i12=(h,l)=>{const v=h<<4|l&15;return v&0x800?v-4096:v};
+const i16=(h,l)=>(h<<8|l)<<16>>16;
 function hidden(a){if(a[0]===0x73&&a[1]===0x12)$('#hl').textContent=(a[2]<<16|a[3]<<8|a[4]).toLocaleString('en-IN');
  if(busy)return;
- if(a[0]===2){lg('CAM '+hex(a));if(a[1]===2){sh++;const n=Date.now();if(n-lastS<1500){dbl++;lastS=0}else lastS=n;$('#hs').textContent=sh;$('#hd').textContent=dbl}}
- else if(a[0]===0xa1){rn++;if(a[1]===3)$('#hx').textContent=[i12(a[6],a[7]),i12(a[2],a[3]),i12(a[4],a[5])].join(' / ');if(a[1]===2)$('#hp').textContent=a[2]<<8|a[3];$('#hr').textContent=(rn/Math.max(1,(Date.now()-r0)/1000)).toFixed(1)+' packets/s';lg('RAW '+hex(a))}
+ if(a[0]===2){lg('CAM '+hex(a));if(a[1]===2){sh++;const n=Date.now();if(n-lastS<5000){dbl++;lastS=0}else lastS=n;$('#hs').textContent=sh;$('#hd').textContent=dbl}}
+ else if(a[0]===0xa1){rn++;if(a[1]===3)$('#hx').textContent=[i16(a[6],a[7]),i16(a[2],a[3]),i16(a[4],a[5])].join(' / ');if(a[1]===2)$('#hp').textContent=a[2]<<8|a[3];$('#hr').textContent=(rn/Math.max(1,(Date.now()-r0)/1000)).toFixed(1)+' packets/s';lg('RAW '+hex(a))}
  else lg('RX  '+hex(a))}
 async function stopRaw(){if(rawT){clearTimeout(rawT);rawT=null;if(live())await write(tx,pkt(0xa1,[2]))}}
 const H={shOn:()=>write(tx,pkt(2,[4])),shOff:()=>write(tx,pkt(2,[6])),light:()=>write(tx,pkt(0x50,[0x55,0xaa])),
