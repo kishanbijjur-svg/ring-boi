@@ -47,6 +47,7 @@ input{background:#0b0d11;color:var(--fg);border:1px solid var(--bd);border-radiu
 </div></div>
 
 <div class="card"><h2>Live measurement (turns on LEDs)</h2><div style="font-size:44px;font-weight:700"><span id="hrv">--</span> <span style="font-size:14px;color:var(--mu)">bpm</span></div><div class="row g"><button id="ha" disabled>Live HR auto (start)</button>
+<label style="font-size:13px;color:var(--mu)">keepalive <select id="kp"><option value="0" selected>off</option><option value="20">20 s</option><option value="30">30 s</option><option value="10">10 s</option></select></label>
 <button data-c="liveHR" disabled>Live HR</button>
 <button data-c="liveSpO2" disabled>Live SpO2</button>
 <button data-c="liveHRV" disabled>Live HRV</button>
@@ -111,7 +112,7 @@ $('#ha').onclick=async()=>{
  try{wl=await navigator.wakeLock.request('screen');log('wake lock on')}catch(e){log('wake lock unavailable: '+((e&&e.message)||e))}
  lastHR=0;send(tx,CMDS.liveHR());lastLive=Date.now();
  hrAuto=setInterval(()=>{if(Date.now()-lastLive>5000){log('no live packets for 5s, restarting');send(tx,CMDS.liveHR());lastLive=Date.now()}},1000);
- hrKeep=setInterval(()=>{log('keepalive (69 01 03)');send(tx,CMDS.liveCont())},10000);
+ const kv=+$('#kp').value;if(kv>0)hrKeep=setInterval(()=>{log('keepalive (69 01 03)');send(tx,CMDS.liveCont())},kv*1000);
  $('#ha').textContent='Stop auto'};
 function onBig(e){const a=new Uint8Array(e.target.value.buffer);log('BIG '+a.length+'B '+hex(a))}
 async function send(ch,a){log((ch===btx?'TXB ':'TX  ')+hex(a));try{await (ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(a):ch.writeValue(a))}catch(e){log('write error: '+e.message)}}
@@ -135,6 +136,7 @@ $('#bc').onclick=()=>go(false);$('#ba').onclick=()=>go(true);
 $('#bd').onclick=()=>{dev&&dev.gatt.connected&&dev.gatt.disconnect()};
 document.querySelectorAll('button[data-c]').forEach(b=>b.onclick=()=>{
  const k=b.dataset.c;
+ if(k==='liveStop'){stopAuto();send(tx,CMDS.liveStop());send(tx,CMDS.liveStop());return}
  if(BIG[k]){btx?send(btx,big(BIG[k])):log('no big-data channel');return}
  send(tx,CMDS[k]());
 });
@@ -143,7 +145,7 @@ $('#sx').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)||d.length>1
 $('#sb').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)){log('bad hex');return}send(btx,Uint8Array.from(d))};
 $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText($('#lg').value);log('copied')}catch(e){$('#lg').select();log('select-all done, copy manually')}};
 $('#cl').onclick=()=>{$('#lg').value=''};
-log('page ready v8. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
+log('page ready v9. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
 </script>
 </body>
 </html>
