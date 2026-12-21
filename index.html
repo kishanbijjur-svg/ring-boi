@@ -2,160 +2,223 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Ring Probe</title>
-<meta name="claude:search" content="A Web Bluetooth test console for a Colmi-protocol smart ring. Connect, send read-only commands (battery, heart rate, steps, SpO2, sleep, live HR) and see every raw packet in a log you can copy. Dark utility page, mobile layout, like a serial terminal.">
+<title>Ring Log</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-:root{--bg:#0f1115;--fg:#e6e8ec;--mu:#8b93a1;--ac:#4cc9f0;--ok:#5bd68a;--bad:#ff6b6b;--card:#181b22;--bd:#2a2f3a}
+:root{--bg:#101312;--fg:#eceeea;--mu:#98a19b;--ac:#f2b84b;--ok:#7fd0a0;--bad:#ff8272;--card:#191e1c;--bd:#2c3431;--in:#0c0f0e}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,system-ui,sans-serif;padding:12px max(12px,env(safe-area-inset-right)) 40px max(12px,env(safe-area-inset-left))}
-h1{font-size:18px;margin:4px 0 2px}
-p.s{color:var(--mu);margin:0 0 10px;font-size:13px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px 48px;max-width:640px;margin:auto}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 10px}
+.mu{color:var(--mu);font-size:14px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+section{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:14px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sp{justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+button,.btn{font:inherit;font-size:15px;min-height:44px;background:#26302c;color:var(--fg);border:1px solid var(--bd);border-radius:10px;padding:8px 12px;text-align:center}
+button.p{background:var(--ac);color:#251a02;border:0;font-weight:650;width:100%;min-height:52px;font-size:17px}
+button.on{background:var(--ok);color:#06210f;border:0;font-weight:600}
+button:disabled{opacity:.45}button:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input[type=number]{font:inherit;min-height:44px;background:var(--in);color:var(--fg);border:1px solid var(--bd);border-radius:10px;padding:8px;width:110px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:12px 0 0}dt{color:var(--mu);font-size:13px}dd{margin:0;font-size:18px;font-variant-numeric:tabular-nums}
+ul{list-style:none;padding:0;margin:10px 0 0}li{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--bd);padding:4px 0}
+li button{min-width:44px;background:none;border:0;color:var(--mu)}
+textarea{width:100%;height:150px;background:var(--in);color:var(--mu);border:1px solid var(--bd);border-radius:10px;font:12px/1.4 ui-monospace,monospace;padding:8px}
+svg{display:block;width:100%;height:80px;margin-top:12px}summary{font-size:17px;font-weight:650;min-height:32px}a{color:var(--ac)}
+.big{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
-<h1>Ring Probe</h1>
-<p class="s">Open in Bluefy (iPhone). Force-quit Crest first. Commands here only read, except "Set time".</p>
-<style>
-.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;margin:10px 0}
-.row{display:flex;flex-wrap:wrap;gap:8px}
-button{background:#232834;color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;font-size:14px}
-button.p{background:var(--ac);color:#06232c;border:0;font-weight:600}
-button:disabled{opacity:.4}
-#st{font-weight:600}
-.ok{color:var(--ok)}.bad{color:var(--bad)}
-h2{font-size:13px;color:var(--mu);margin:0 0 8px;text-transform:uppercase;letter-spacing:.05em}
-input{background:#0b0d11;color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:10px;width:100%;font:13px ui-monospace,monospace}
-</style>
-<div class="card"><div class="row"><button class="p" id="bc">Connect ring</button><button id="ba">Show all devices</button><button id="bd" disabled>Disconnect</button></div>
-<div style="margin-top:8px">Status: <span id="st" class="bad">not connected</span></div></div>
+<div class="row sp"><h1>Ring Log</h1><span class="mu" id="ver">v12</span></div>
+<section>
+<button class="p" id="sync">Sync ring</button>
+<p id="st" class="mu" role="status" style="margin:10px 0 0">Close Crest fully first, then tap Sync.</p>
+<p id="info" class="mu" style="margin:4px 0 0"></p>
+</section>
 
-<style>.g button{flex:1 1 140px}</style>
-<div class="card"><h2>Read-only probes</h2><div class="row g">
-<button data-c="bat" disabled>Battery</button>
-<button data-c="hrset" disabled>HR log settings</button>
-<button data-c="hrlog" disabled>HR log (today)</button>
-<button data-c="hrlog1" disabled>HR log (yesterday)</button>
-<button data-c="steps0" disabled>Steps today</button>
-<button data-c="steps1" disabled>Steps yesterday</button>
-<button data-c="stress" disabled>Stress log (today)</button>
-<button data-c="stress1" disabled>Stress log (yesterday)</button>
-<button data-c="hrv" disabled>HRV log (today)</button>
-<button data-c="hrv1" disabled>HRV log (yesterday)</button>
-<button data-c="bsleep" disabled>Sleep (big data)</button>
-<button data-c="bspo2" disabled>SpO2 (big data)</button>
-<button data-c="btemp" disabled>Temp (big data)</button>
-</div></div>
+<section><h2>Log something</h2>
+<div class="grid" id="moments"></div>
+<p class="mu" style="margin:14px 0 8px">Tap to start, tap again to stop</p>
+<div class="grid" id="acts"></div>
+<div class="row" style="margin-top:14px"><input id="kg" type="number" inputmode="decimal" step="0.1" min="30" max="300" placeholder="Weight kg" aria-label="Weight in kg"><button id="kgs">Save weight</button></div>
+<p class="mu" style="margin:14px 0 8px">Hunger now (1 low, 5 very hungry)</p>
+<div class="row" id="hun"></div>
+<p id="tmsg" class="ok" role="status" style="margin:10px 0 0;min-height:1.4em"></p>
+</section>
 
-<div class="card"><h2>Live measurement (turns on LEDs)</h2><div style="font-size:44px;font-weight:700"><span id="hrv">--</span> <span style="font-size:14px;color:var(--mu)">bpm</span></div><div class="row g"><button id="ha" disabled>Live HR auto (start)</button>
-<label style="font-size:13px;color:var(--mu)">keepalive <select id="kp"><option value="0" selected>off</option><option value="20">20 s</option><option value="30">30 s</option><option value="10">10 s</option></select></label>
-<span id="hn" style="font-size:13px;color:var(--mu)">0 readings saved</span> <button id="cs">Copy readings CSV</button> <button id="cc">Clear readings</button>
-<button data-c="liveHR" disabled>Live HR</button>
-<button data-c="liveSpO2" disabled>Live SpO2</button>
-<button data-c="liveHRV" disabled>Live HRV</button>
-<button data-c="liveStop" disabled>Stop live</button>
-</div></div>
+<section><div class="row sp"><button id="prev" aria-label="Previous day">‹</button><h2 id="dt" style="margin:0"></h2><button id="next" aria-label="Next day">›</button></div>
+<div id="day"></div></section>
 
-<div class="card"><h2>Write</h2><div class="row g"><button data-c="time" disabled>Set ring clock to now</button></div></div>
+<section><h2>Backup</h2>
+<p id="bk" class="mu" style="margin:0 0 10px"></p>
+<div class="row"><button id="exp">Save backup file</button><button id="cpy">Copy backup</button><label class="btn" tabindex="0">Restore<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
+</section>
 
-<div class="card"><h2>Custom packet</h2>
-<input id="hx" placeholder="hex, e.g. 03 (checksum is added, padded to 16 bytes)">
-<div class="row" style="margin-top:8px"><button id="sx" disabled>Send on command channel</button><button id="sb" disabled>Send on big-data channel (raw)</button></div></div>
-
-<div class="card"><h2>Log</h2>
-<div class="row"><button id="cp">Copy log</button><button id="cl">Clear</button></div>
-<textarea id="lg" readonly style="width:100%;height:340px;margin-top:8px;background:#0b0d11;color:#cfe;border:1px solid var(--bd);border-radius:8px;padding:8px;font:12px ui-monospace,monospace"></textarea></div>
+<section><details id="hid"><summary>Hidden features test</summary>
+<p class="mu">Connect by syncing first. Nothing here changes the ring's saved settings.</p>
+<div class="row"><button data-h="shOn" disabled>Shake on</button><button data-h="shOff" disabled>Shake off</button><button data-h="rawOn" disabled>Raw motion (30 s)</button><button data-h="rawOff" disabled>Stop raw</button><button data-h="light" disabled>Find light</button></div>
+<dl><div><dt>Shakes</dt><dd class="big" id="hs">0</dd></div><div><dt>Double shakes</dt><dd class="big" id="hd">0</dd></div><div><dt>Motion x / y / z</dt><dd id="hx">--</dd></div><div><dt>Motion updates</dt><dd id="hr">--</dd></div><div><dt>Pulse light signal</dt><dd id="hp">--</dd></div><div><dt>Live steps</dt><dd id="hl">--</dd></div></dl>
+<p class="mu">Test log</p><textarea id="lg" readonly aria-label="Test log"></textarea>
+<div class="row" style="margin-top:8px"><button id="lcp">Copy log</button><button id="lcl">Clear</button></div>
+</details>
+<p style="margin:12px 0 0"><a href="probe.html">Live heart rate and probe page</a></p></section>
 
 <script>
+'use strict';
+const $=s=>document.querySelector(s),p2=n=>String(n).padStart(2,'0');
+const S=n=>'0000'+n+'-0000-1000-8000-00805f9b34fb';
 const U='6e40fff0-b5a3-f393-e0a9-e50e24dcca9e',TX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const B='de5bf728-d711-4e47-af26-65e3012a5dc7',BTX='de5bf72a-d711-4e47-af26-65e3012a5dc7',BRX='de5bf729-d711-4e47-af26-65e3012a5dc7';
-const $=s=>document.querySelector(s);
-const S=n=>'0000'+n+'-0000-1000-8000-00805f9b34fb';
-let dev,tx,btx,t0=Date.now();
-const hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join(' ');
-function log(m){const l=$('#lg');l.value+=`[${((Date.now()-t0)/1000).toFixed(1)}s] ${m}\n`;l.scrollTop=l.scrollHeight}
-function pkt(cmd,data=[]){const p=new Array(16).fill(0);p[0]=cmd;data.forEach((v,i)=>p[i+1]=v);p[15]=p.slice(0,15).reduce((a,b)=>a+b,0)&255;return Uint8Array.from(p)}
-const bcd=n=>((n/10|0)<<4)|(n%10);
-function dayTs(off){const d=new Date();d.setDate(d.getDate()-off);return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/1000)}
-function le32(n){return [n&255,(n>>8)&255,(n>>16)&255,(n>>24)&255]}
-const big=id=>Uint8Array.from([0xbc,id,1,0,0xff,0,0xff]);
-const CMDS={
- bat:()=>pkt(0x03),
- hrset:()=>pkt(0x16,[1]),
- hrlog:()=>pkt(0x15,le32(dayTs(0))),
- hrlog1:()=>pkt(0x15,le32(dayTs(1))),
- steps0:()=>pkt(0x43,[0,15,0,95,1]),
- steps1:()=>pkt(0x43,[1,15,0,95,1]),
- stress:()=>pkt(0x37,[0]),stress1:()=>pkt(0x37,[1]),hrv1:()=>pkt(0x39,[1]),
- hrv:()=>pkt(0x39,[0]),
- liveHR:()=>pkt(0x69,[1,1]),
- liveSpO2:()=>pkt(0x69,[3,1]),
- liveHRV:()=>pkt(0x69,[9,1]),
- liveStop:()=>pkt(0x6a,[1,0,0]),
- liveCont:()=>pkt(0x69,[1,3]),
- time:()=>{const d=new Date();return pkt(0x01,[bcd(d.getFullYear()%100),bcd(d.getMonth()+1),bcd(d.getDate()),bcd(d.getHours()),bcd(d.getMinutes()),bcd(d.getSeconds()),1])}
-};
-const BIG={bsleep:0x27,bspo2:0x2a,btemp:0x25};
-function dec(a){
- const c=a[0];
- if(c===0x03)return `battery ${a[1]}%${a[2]?' charging':''}`;
- if(c===0x69)return `live type=${a[1]} err=${a[2]} value=${a[3]}`;
- if(c===0x43&&a[1]===0xf0)return `steps header: ${a[2]} packets`;
- if(c===0x43)return `steps row: ${hex(a.slice(1,15))} (date bytes are BCD y/m/d, then slot, cals, steps, dist)`;
- return '';
-}
-let lastLive=0,hrAuto=null,lastHR=0,wl=null,LQ=false,sStart=0,gotV=false,lastV=0,SAMPLES=[];try{SAMPLES=JSON.parse(localStorage.getItem('hrs')||'[]')}catch(e){}
-function saveS(){try{localStorage.setItem('hrs',JSON.stringify(SAMPLES))}catch(e){}$('#hn').textContent=SAMPLES.length+' readings saved'}
-function liveHook(a){if(a[0]===0x69&&a[1]===1){lastLive=Date.now();const v=a[3];if(v>0){$('#hrv').textContent=v;gotV=true;lastV=Date.now();if(v!==lastHR){lastHR=v;log('HR '+v+' bpm');if(hrAuto){SAMPLES.push([Math.floor(Date.now()/1000),v]);saveS()}}}}}
-function onRx(e){const a=new Uint8Array(e.target.value.buffer);liveHook(a);if(a[0]===0x69&&a[1]===1&&LQ)return;const d=dec(a);log('RX  '+hex(a)+(d?'   <- '+d:''))}
-let hrKeep=null;
-function stopAuto(){if(hrAuto){clearInterval(hrAuto);hrAuto=null}if(hrKeep){clearInterval(hrKeep);hrKeep=null}$('#ha').textContent='Live HR auto (start)';try{wl&&wl.release()}catch(e){}}
-function startSess(){sStart=Date.now();gotV=false;lastHR=0;lastLive=Date.now();send(tx,CMDS.liveHR())}
-$('#ha').onclick=async()=>{
- if(hrAuto){stopAuto();LQ=false;send(tx,CMDS.liveStop());send(tx,CMDS.liveStop());return}
- try{wl=await navigator.wakeLock.request('screen');log('wake lock on')}catch(e){log('wake lock unavailable: '+((e&&e.message)||e))}
- LQ=true;startSess();
- hrAuto=setInterval(()=>{const n=Date.now();
-  if(n-lastLive>5000){log('ring went quiet, restarting');startSess()}
-  else if(gotV&&n-lastV>1500){log('reading done, restarting');send(tx,CMDS.liveStop());setTimeout(()=>hrAuto&&startSess(),400)}
-  else if(!gotV&&n-sStart>55000){log('no reading in 55s, restarting');send(tx,CMDS.liveStop());setTimeout(()=>hrAuto&&startSess(),400)}},500);
- const kv=+$('#kp').value;if(kv>0)hrKeep=setInterval(()=>{log('keepalive (69 01 03)');send(tx,CMDS.liveCont())},kv*1000);
- $('#ha').textContent='Stop auto'};
-$('#cs').onclick=()=>{const t='unix,bpm\n'+SAMPLES.map(x=>x.join(',')).join('\n');navigator.clipboard.writeText(t).then(()=>log('CSV copied ('+SAMPLES.length+' rows)'),()=>log(t))};
-$('#cc').onclick=()=>{SAMPLES=[];saveS()};
-function onBig(e){const a=new Uint8Array(e.target.value.buffer);log('BIG '+a.length+'B '+hex(a))}
-async function send(ch,a){log((ch===btx?'TXB ':'TX  ')+hex(a));try{await (ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(a):ch.writeValue(a))}catch(e){log('write error: '+e.message)}}
-function ui(on){document.querySelectorAll('button[data-c],#sx,#sb,#bd,#ha').forEach(b=>b.disabled=!on);$('#bc').disabled=on;const s=$('#st');s.textContent=on?'connected':'not connected';s.className=on?'ok':'bad'}
-let ALL=false;
-async function go(all){ALL=all;log('button tapped, scanning'+(all?' (all devices)':'')+'...');
- if(!navigator.bluetooth){log('Web Bluetooth not available here. Open this page in Bluefy.');return}
- try{
-  const opt=[U,B,S('180a'),S('fee7')];dev=await navigator.bluetooth.requestDevice(ALL?{acceptAllDevices:true,optionalServices:opt}:{filters:[{namePrefix:'ACTIVEPLUS'},{namePrefix:'Active'},{namePrefix:'R0'},{services:[S('fee7')]}],optionalServices:opt});ALL=false;
-  dev.addEventListener('gattserverdisconnected',()=>{log('disconnected');stopAuto();ui(false)});
-  log('connecting to '+dev.name);
-  const sv=await dev.gatt.connect();
-  const s1=await sv.getPrimaryService(U);tx=await s1.getCharacteristic(TX);
-  const rx=await s1.getCharacteristic(RX);await rx.startNotifications();rx.addEventListener('characteristicvaluechanged',onRx);
-  try{const s2=await sv.getPrimaryService(B);btx=await s2.getCharacteristic(BTX);const brx=await s2.getCharacteristic(BRX);await brx.startNotifications();brx.addEventListener('characteristicvaluechanged',onBig)}catch(e){log('big-data service: '+e.message)}
-  try{const di=await sv.getPrimaryService(S('180a'));for(const [n,u] of [['hw',S('2a27')],['fw',S('2a26')]]){const v=await (await di.getCharacteristic(u)).readValue();log(n+': '+new TextDecoder().decode(v))}}catch(e){}
-  ui(true);log('ready');
- }catch(e){log('connect failed: type='+typeof e+' str='+String(e)+' name='+(e&&e.name)+' msg='+(e&&e.message)+' json='+(function(){try{return JSON.stringify(e,Object.getOwnPropertyNames(Object(e)))}catch(x){return '?'}})())}
-}
-$('#bc').onclick=()=>go(false);$('#ba').onclick=()=>go(true);
-$('#bd').onclick=()=>{dev&&dev.gatt.connected&&dev.gatt.disconnect()};
-document.querySelectorAll('button[data-c]').forEach(b=>b.onclick=()=>{
- const k=b.dataset.c;
- if(k==='liveStop'){stopAuto();LQ=false;send(tx,CMDS.liveStop());send(tx,CMDS.liveStop());return}
- if(BIG[k]){btx?send(btx,big(BIG[k])):log('no big-data channel');return}
- send(tx,CMDS[k]());
-});
-function parseHex(){return $('#hx').value.trim().split(/[\s,]+/).filter(Boolean).map(x=>parseInt(x,16))}
-$('#sx').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)||d.length>15){log('bad hex');return}send(tx,pkt(d[0],d.slice(1)))};
-$('#sb').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)){log('bad hex');return}send(btx,Uint8Array.from(d))};
-$('#cp').onclick=async()=>{try{await navigator.clipboard.writeText($('#lg').value);log('copied')}catch(e){$('#lg').select();log('select-all done, copy manually')}};
-$('#cl').onclick=()=>{$('#lg').value=''};
-saveS();log('page ready v11. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
+const DAYS=7,wait=ms=>new Promise(r=>setTimeout(r,ms));
+const hex=a=>Array.from(a,x=>x.toString(16).padStart(2,'0')).join(' ');
+const ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const back=(base,n)=>{const [y,m,d]=base.split('-').map(Number);return ymd(new Date(y,m-1,d-n))};
+const hm=m=>p2(Math.floor(m/60)%24)+':'+p2(m%60),dur=m=>Math.floor(m/60)+'h '+p2(m%60)+'m';
+const u16=(a,i)=>a[i]|a[i+1]<<8;
+function pkt(c,d=[]){const p=new Uint8Array(16);p[0]=c;p.set(d,1);p[15]=p.slice(0,15).reduce((x,y)=>x+y,0)&255;return p}
+function hrReq(date){const [y,m,d]=date.split('-').map(Number),t=Date.UTC(y,m-1,d)/1000;return pkt(0x15,[t&255,t>>>8&255,t>>>16&255,t>>>24&255])}
+
+/* ---------- storage ---------- */
+let db;
+const rq=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+function openDb(){const r=indexedDB.open('ringlog',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('raw',{keyPath:'ts'});d.createObjectStore('days',{keyPath:'date'});d.createObjectStore('tags',{keyPath:'id'});d.createObjectStore('meta',{keyPath:'k'})};return rq(r)}
+const st=(n,m='readonly')=>db.transaction(n,m).objectStore(n);
+const get=(n,k)=>rq(st(n).get(k)),all=n=>rq(st(n).getAll()),put=(n,v)=>rq(st(n,'readwrite').put(v)),del=(n,k)=>rq(st(n,'readwrite').delete(k));
+
+/* ---------- decoding ---------- */
+function mergeArr(o,n){if(!n)return o;if(!o)return n;return n.map((v,i)=>(Array.isArray(v)?v[1]:v)?v:o[i]??v)}
+function mergeDay(o,n){o=o||{date:n.date};const r={...o,...n};for(const k of ['hr','stress','hrv','temp','spo2'])r[k]=mergeArr(o[k],n[k]);r.steps={...(o.steps||{}),...(n.steps||{})};r.sleep=n.sleep||o.sleep;return r}
+function decHR(fr){const h=fr.find(a=>a[1]===0);if(!h)return null;const n=h[2],out=[];for(let i=1;i<n;i++){const a=fr.find(x=>x[1]===i);if(!a)return null;out.push(...a.slice(i===1?6:2,15))}return out.length>=288?out.slice(0,288):null}
+/* byte 2 of the first packet repeats the day asked for; if it doesn't, the ring ignored the day */
+function decSlots(fr,off){const h=fr.find(a=>a[1]===0);if(!h||h[3]!==30)return null;const out=[];for(let i=1;i<h[2];i++){const a=fr.find(x=>x[1]===i);if(!a)return null;if(i===1&&a[2]!==off)return null;out.push(...a.slice(i===1?3:2,15))}return out.length>=48?out.slice(0,48):null}
+const bcd=x=>(x>>4)*10+(x&15);
+function decSteps(fr){const o={};for(const a of fr){if(a[1]===0xff||a[1]===0xf0)continue;const d='20'+p2(bcd(a[1]))+'-'+p2(bcd(a[2]))+'-'+p2(bcd(a[3]));(o[d]=o[d]||{})[a[4]]={c:u16(a,7),s:u16(a,9),d:u16(a,11)}}return o}
+function decSleep(b,base){const o={};let i=7;for(let k=0;k<b[6]&&i+5<b.length;k++){const day=b[i],size=b[i+1],end=i+2+size,p=[];for(let j=i+6;j+1<end&&j+1<b.length;j+=2)p.push([b[j],b[j+1]]);const s={start:u16(b,i+2),end:u16(b,i+4),stages:p};const d=back(base,day);(o[d]=o[d]||[]).push(s);i=end}return o}
+function decSpo2(b,base){const o={};for(let i=6;i+48<b.length;i+=49){const v=[];for(let h=0;h<24;h++)v.push([b[i+1+h*2],b[i+2+h*2]]);o[back(base,b[i])]=v}return o}
+function decTemp(list,base){const o={};for(const b of list)if(b.length>=56&&b[7]===30)o[back(base,b[6])]=Array.from(b.slice(8,56));return o}
+
+/* ---------- ring ---------- */
+let dev,tx,btx,frames=null,sink=null,bsink=null,bbuf=[],busy=false,info={};
+const live=()=>!!(dev&&dev.gatt.connected&&tx);
+const bytes=e=>{const v=e.target.value;return new Uint8Array(v.buffer,v.byteOffset,v.byteLength).slice()};
+function rec(k,a){if(frames)frames.push([Date.now(),k,hex(a)])}
+function onRx(e){const a=bytes(e);rec('RX',a);if(sink)sink(a);hidden(a)}
+function onBig(e){const a=bytes(e);rec('BIG',a);if(!bsink)return;bbuf.push(...a);
+ while(bbuf.length>=4){if(bbuf[0]!==0xbc){bbuf.shift();continue}const n=u16(bbuf,2)+6;if(bbuf.length<n)break;bsink(Uint8Array.from(bbuf.splice(0,n)))}}
+async function write(ch,a){rec(ch===btx?'TXB':'TX',a);await (ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(a):ch.writeValue(a))}
+async function ask(big,a,cmd,done){for(let t=0;t<2;t++){const got=[];let last=Date.now();bbuf=[];
+  const f=x=>{if(x[big?1:0]===cmd){got.push(x);last=Date.now()}};if(big)bsink=f;else sink=f;
+  await write(big?btx:tx,a);const t0=Date.now();
+  while(Date.now()-t0<8000){if(done&&done(got))break;if(got.length&&Date.now()-last>(done?1500:900))break;if(!got.length&&Date.now()-t0>3000)break;if(!live())throw new Error('Ring disconnected');await wait(25)}
+  sink=bsink=null;if(got.length&&(!done||done(got)))return got}
+ return []}
+const multi=g=>{const h=g.find(a=>a[1]===0);return g.some(a=>a[1]===0xff)||(h&&g.filter(a=>a[1]>0&&a[1]<h[2]).length>=h[2]-1)};
+const stepDone=g=>g[0]&&(g[0][1]===0xff||(g[0][1]===0xf0&&g.length>g[0][2]));
+async function connect(){if(live())return;
+ if(!navigator.bluetooth)throw new Error('This browser has no Bluetooth. Open this page in Bluefy.');
+ dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'ACTIVEPLUS'},{namePrefix:'Active'},{services:[S('fee7')]}],optionalServices:[U,B,S('180a'),S('fee7')]});
+ dev.addEventListener('gattserverdisconnected',()=>{tx=btx=null;hui()});
+ msg('Connecting...');const sv=await dev.gatt.connect(),s1=await sv.getPrimaryService(U),t=await s1.getCharacteristic(TX),rx=await s1.getCharacteristic(RX);
+ rx.addEventListener('characteristicvaluechanged',onRx);await rx.startNotifications();
+ const s2=await sv.getPrimaryService(B),bt=await s2.getCharacteristic(BTX),brx=await s2.getCharacteristic(BRX);
+ brx.addEventListener('characteristicvaluechanged',onBig);await brx.startNotifications();btx=bt;tx=t;
+ try{info.fw=new TextDecoder().decode(await (await (await sv.getPrimaryService(S('180a'))).getCharacteristic(S('2a26'))).readValue())}catch(e){}
+ hui()}
+function msg(t,c='mu'){$('#st').textContent=t;$('#st').className=c}
+const errText=e=>(e&&e.message)||(e==null?'unknown error':String(e));
+
+async function sync(){if(busy)return;busy=true;$('#sync').disabled=true;hui();const ts=Date.now(),base=ymd(new Date()),out={},miss=[];let err=null;
+ const day=d=>out[d]=out[d]||{date:d};
+ try{await connect();await stopRaw();frames=[];
+  msg('Reading battery...');const b=await ask(0,pkt(3),3,g=>g.length>0);if(b[0])info.bat=b[0][1];
+  for(let i=0;i<DAYS;i++){const d=back(base,i);msg(`Reading day ${i+1} of ${DAYS}...`);
+   let g=await ask(0,hrReq(d),0x15,multi);if(!g.length)miss.push('heart rate '+d);
+   if(!g.some(a=>a[1]===0xff)){const h=decHR(g);if(h){const now=new Date(),slot=(now.getHours()*60+now.getMinutes())/5;
+     if(i===0&&h.some((v,k)=>v&&k>slot+2))miss.push('heart rate today (dates looked wrong)');else day(d).hr=h}else if(g.length)miss.push('heart rate '+d)}
+   g=await ask(0,pkt(0x43,[i,15,0,95,1]),0x43,stepDone);if(!g.length)miss.push('steps '+d);const s=decSteps(g);for(const k in s)day(k).steps=s[k];
+   for(const [c,k] of [[0x37,'stress'],[0x39,'hrv']]){g=await ask(0,pkt(c,[i]),c,multi);const v=decSlots(g,i);if(v)day(d)[k]=v;else if(!g.some(a=>a[1]===0xff))miss.push((k==='hrv'?'HRV ':'stress ')+d)}}
+  const bq=id=>Uint8Array.from([0xbc,id,1,0,255,0,255]);
+  msg('Reading sleep...');let g=await ask(1,bq(0x27),0x27,g=>g.length>0);if(g[0]){const o=decSleep(g[0],base);for(const d in o)day(d).sleep=o[d]}else miss.push('sleep');
+  msg('Reading oxygen and temperature...');g=await ask(1,bq(0x2a),0x2a,g=>g.length>0);if(g[0]){const o=decSpo2(g[0],base);for(const d in o)day(d).spo2=o[d]}else miss.push('oxygen');
+  g=await ask(1,bq(0x25),0x25);if(g.length){const o=decTemp(g,base);for(const d in o)day(d).temp=o[d]}else miss.push('temperature');
+ }catch(e){err=e}
+ const fr=frames;frames=null;
+ try{if(fr&&fr.length)await put('raw',{ts,base,fw:info.fw,bat:info.bat,error:err?errText(err):null,miss,frames:fr});
+  if(ymd(new Date())!==base&&!err){err=new Error('Midnight passed during the sync. Tap Sync again')}
+  else for(const d in out)await put('days',mergeDay(await get('days',d),out[d]));
+  if(!err)await put('meta',{k:'sync',ts,bat:info.bat,miss})}catch(e){err=new Error('Could not save: '+errText(e))}
+ busy=false;$('#sync').disabled=false;hui();
+ if(err)msg(errText(err)+(fr&&fr.length?'. What was read so far is saved.':''),'bad');
+ else msg(miss.length?`Synced. ${miss.length} reads had no usable answer: ${miss.slice(0,4).join(', ')}${miss.length>4?', ...':''}`:'Synced and saved on this phone.','ok');
+ await render()}
+
+/* ---------- tags ---------- */
+const MOM=['Water','Tea','Coffee','Meal'],ACT=['Gym','Gig','Practice','Pump','Office','Ride'];
+const uid=()=>Date.now()+'-'+Math.random().toString(36).slice(2,7);
+async function tag(o){await put('tags',{id:uid(),ts:Date.now(),...o});$('#tmsg').textContent='Saved '+o.name+(o.value!=null?' '+o.value+(o.name==='Weight'?' kg':''):'')+' at '+hm(new Date().getHours()*60+new Date().getMinutes());view=ymd(new Date());await render()}
+async function toggle(name){const run=(await all('tags')).find(t=>t.name===name&&t.kind==='act'&&!t.end);if(run){run.end=Date.now();await put('tags',run);$('#tmsg').textContent=name+' stopped after '+dur(Math.round((run.end-run.ts)/6e4));await render()}else await tag({name,kind:'act',end:null})}
+const safe=f=>async(...a)=>{try{await f(...a)}catch(e){$('#tmsg').textContent='Not saved: '+errText(e)}};
+const mk=(box,t,f)=>{const b=document.createElement('button');b.textContent=t;b.dataset.n=t;b.onclick=safe(f);$(box).append(b)};
+MOM.forEach(n=>mk('#moments',n,()=>tag({name:n,kind:'moment'})));ACT.forEach(n=>mk('#acts',n,()=>toggle(n)));
+[1,2,3,4,5].forEach(n=>mk('#hun',n,()=>tag({name:'Hunger',kind:'value',value:n})));
+$('#kgs').onclick=safe(async()=>{const v=parseFloat($('#kg').value);if(!(v>=30&&v<=300)){$('#tmsg').textContent='Enter a weight between 30 and 300 kg';return}await tag({name:'Weight',kind:'value',value:v});$('#kg').value=''});
+
+/* ---------- day view ---------- */
+let view=ymd(new Date());
+const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null;
+function summary(d){const r=[],hr=(d.hr||[]).filter(Boolean);if(hr.length)r.push(['Heart rate',Math.min(...hr)+'-'+Math.max(...hr)+' bpm']);
+ const main=(d.sleep||[]).slice().sort((a,b)=>tot(b)-tot(a))[0];
+ if(main){const c={};main.stages.forEach(([k,m])=>c[k]=(c[k]||0)+m);r.unshift(['Sleep',dur(tot(main)-(c[5]||0))],['In bed',hm(main.start)+'-'+hm(main.end)],['Deep / light',(c[3]||0)+' / '+(c[2]||0)+' min'],['REM / awake',(c[4]||0)+' / '+(c[5]||0)+' min']);
+  if(main.start<main.end){const inS=(a,step)=>(a||[]).filter((v,i)=>v&&i*step>=main.start&&i*step<=main.end);const h=avg(inS(d.hr,5)),v=avg(inS(d.hrv,30)),t=inS(d.temp,30).filter(x=>x>=120).sort((a,b)=>a-b);
+   if(h)r.push(['Heart rate asleep',h+' bpm']);if(v)r.push(['HRV asleep',v+' ms']);if(t.length)r.push(['Skin temp asleep',(t[t.length>>1]/10+20).toFixed(1)+' °C'])}}
+ const hv=avg((d.hrv||[]).filter(Boolean)),sx=avg((d.stress||[]).filter(Boolean)),ox=(d.spo2||[]).filter(x=>x[1]);
+ if(hv)r.push(['HRV all day',hv+' ms']);if(sx)r.push(['Stress',sx+' / 100']);if(ox.length)r.push(['Oxygen',Math.min(...ox.map(x=>x[0]||x[1]))+'-'+Math.max(...ox.map(x=>x[1]))+'%']);
+ const s=Object.values(d.steps||{});if(s.length){const n=k=>s.reduce((x,y)=>x+y[k],0);r.push(['Ring steps',n('s').toLocaleString('en-IN')],['Distance',(n('d')/1000).toFixed(2)+' km'],['Move calories',Math.round(n('c')/100)+' kcal'])}
+ return r}
+const tot=s=>s.stages.reduce((x,y)=>x+y[1],0);
+function chart(hr){const pts=hr.map((v,i)=>[i,v]).filter(p=>p[1]);if(pts.length<3)return null;const lo=Math.min(...pts.map(p=>p[1]))-5,hi=Math.max(...pts.map(p=>p[1]))+5,ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg');s.setAttribute('viewBox','0 0 288 80');s.setAttribute('preserveAspectRatio','none');s.setAttribute('role','img');s.setAttribute('aria-label','Heart rate through the day');
+ let path='',pv=-99;for(const [x,v] of pts){path+=(x-pv>12?'M':'L')+x+' '+(78-(v-lo)/(hi-lo)*74).toFixed(1);pv=x}
+ const p=document.createElementNS(ns,'path');p.setAttribute('d',path);p.setAttribute('fill','none');p.setAttribute('stroke','var(--ac)');p.setAttribute('stroke-width','2');p.setAttribute('vector-effect','non-scaling-stroke');p.setAttribute('stroke-linecap','round');s.append(p);return s}
+async function render(){const today=ymd(new Date()),d=await get('days',view)||{},tags=(await all('tags')).sort((a,b)=>a.ts-b.ts);
+ $('#dt').textContent=view===today?'Today':view===back(today,1)?'Yesterday':new Date(view+'T12:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'});$('#next').disabled=view>=today;
+ const box=$('#day');box.replaceChildren();const rows=summary(d);
+ if(rows.length){const dl=document.createElement('dl');for(const [a,b] of rows){const w=document.createElement('div'),t=document.createElement('dt'),v=document.createElement('dd');t.textContent=a;v.textContent=b;w.append(t,v);dl.append(w)}box.append(dl);const c=d.hr&&chart(d.hr);if(c){box.append(c);const n=document.createElement('p');n.className='mu';n.textContent='Heart rate, midnight to midnight';box.append(n)}}
+ else{const n=document.createElement('p');n.className='mu';n.textContent='No ring data saved for this day.';box.append(n)}
+ const mine=tags.filter(t=>ymd(new Date(t.ts))===view);if(mine.length){const u=document.createElement('ul');for(const t of mine){const li=document.createElement('li'),s=document.createElement('span'),x=document.createElement('button'),q=ms=>{const e=new Date(ms);return hm(e.getHours()*60+e.getMinutes())};s.textContent=q(t.ts)+(t.kind==='act'?(t.end?'-'+q(t.end):' (running)'):'')+'  '+t.name+(t.value!=null?' '+t.value+(t.name==='Weight'?' kg':'/5'):'');x.textContent='✕';x.setAttribute('aria-label','Delete '+t.name);x.onclick=safe(async()=>{if(x.dataset.sure){await del('tags',t.id);await render()}else{x.dataset.sure=1;x.textContent='Delete?'}});li.append(s,x);u.append(li)}box.append(u)}
+ document.querySelectorAll('#acts button').forEach(b=>{const on=tags.some(t=>t.name===b.dataset.n&&t.kind==='act'&&!t.end);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=b.dataset.n+(on?' ■':'')});
+ const sy=await get('meta','sync'),bk=await get('meta','backup'),nights=(await all('days')).filter(x=>x.sleep).length,ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'just now':m<60?m+' min ago':m<2880?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'};
+ $('#info').textContent=(sy?'Last sync '+ago(sy.ts)+(sy.bat!=null?', battery '+sy.bat+'%':'')+'. ':'')+nights+(nights===1?' night':' nights')+' saved, 14 needed for a morning score.';
+ $('#bk').textContent='Your data lives only in this browser. '+(bk?'Last backup '+ago(bk.ts)+'.':'No backup yet.')+' Back up weekly.';$('#bk').className=!bk||Date.now()-bk.ts>7*864e5?'bad':'mu'}
+$('#prev').onclick=()=>{view=back(view,1);render()};$('#next').onclick=()=>{view=back(view,-1);render()};
+
+/* ---------- backup ---------- */
+async function dump(){let hrs=[];try{hrs=JSON.parse(localStorage.getItem('hrs')||'[]')}catch(e){}return JSON.stringify({app:'ringlog',v:1,made:Date.now(),raw:await all('raw'),days:await all('days'),tags:await all('tags'),liveHr:hrs})}
+async function backed(t){await put('meta',{k:'backup',ts:Date.now()});await render();msg(t,'ok')}
+$('#exp').onclick=async()=>{try{const f=new File([await dump()],'ring-backup-'+ymd(new Date())+'.json',{type:'application/json'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});await backed('Backup shared.')}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);msg('Check that the backup file was saved. If nothing appeared, use Copy backup.')}}
+ catch(e){if(!e||e.name!=='AbortError')msg('Backup failed: '+errText(e)+'. Try Copy backup.','bad')}};
+$('#cpy').onclick=async()=>{try{await navigator.clipboard.writeText(await dump());await backed('Backup copied. Paste it into Notes or Files now.')}catch(e){msg('Copy failed: '+errText(e),'bad')}};
+$('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(j.app!=='ringlog'||!['raw','days','tags'].every(k=>Array.isArray(j[k])))throw new Error('That is not a Ring Log backup');
+  for(const d of j.days)await put('days',mergeDay(d,await get('days',d.date)||{date:d.date}));for(const r of j.raw)await put('raw',r);for(const t of j.tags)if(!await get('tags',t.id))await put('tags',t);await render();msg('Backup restored.','ok')}catch(x){msg('Restore failed: '+errText(x),'bad')}e.target.value=''};
+
+/* ---------- hidden features ---------- */
+let sh=0,dbl=0,lastS=0,rawT=null,rn=0,r0=0;
+const lines=[];function lg(t){lines.push('['+new Date().toTimeString().slice(0,8)+'] '+t);if(lines.length>600)lines.shift();$('#lg').value=lines.join('\n');$('#lg').scrollTop=1e9}
+const i12=(h,l)=>{const v=h<<4|l&15;return v&0x800?v-4096:v};
+function hidden(a){if(a[0]===0x73&&a[1]===0x12)$('#hl').textContent=(a[2]<<16|a[3]<<8|a[4]).toLocaleString('en-IN');
+ if(busy)return;
+ if(a[0]===2){lg('CAM '+hex(a));if(a[1]===2){sh++;const n=Date.now();if(n-lastS<1500){dbl++;lastS=0}else lastS=n;$('#hs').textContent=sh;$('#hd').textContent=dbl}}
+ else if(a[0]===0xa1){rn++;if(a[1]===3)$('#hx').textContent=[i12(a[6],a[7]),i12(a[2],a[3]),i12(a[4],a[5])].join(' / ');if(a[1]===2)$('#hp').textContent=a[2]<<8|a[3];$('#hr').textContent=(rn/Math.max(1,(Date.now()-r0)/1000)).toFixed(1)+' packets/s';lg('RAW '+hex(a))}
+ else lg('RX  '+hex(a))}
+async function stopRaw(){if(rawT){clearTimeout(rawT);rawT=null;if(live())await write(tx,pkt(0xa1,[2]))}}
+const H={shOn:()=>write(tx,pkt(2,[4])),shOff:()=>write(tx,pkt(2,[6])),light:()=>write(tx,pkt(0x50,[0x55,0xaa])),
+ rawOn:async()=>{rn=0;r0=Date.now();clearTimeout(rawT);await write(tx,pkt(0xa1,[4,4]));rawT=setTimeout(()=>stopRaw().then(()=>lg('raw stopped after 30 s')).catch(e=>lg(errText(e))),30000)},rawOff:async()=>{if(!rawT)rawT=1;await stopRaw()}};
+document.querySelectorAll('[data-h]').forEach(b=>b.onclick=async()=>{lg('> '+b.textContent);try{await H[b.dataset.h]()}catch(e){lg('failed: '+errText(e))}});
+function hui(){document.querySelectorAll('[data-h]').forEach(b=>b.disabled=!live()||busy)}
+$('#lcp').onclick=async()=>{try{await navigator.clipboard.writeText($('#lg').value);lg('copied')}catch(e){$('#lg').select()}};$('#lcl').onclick=()=>{lines.length=0;$('#lg').value=''};
+
+$('#sync').onclick=sync;
+(async()=>{try{db=await openDb();if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});await render()}catch(e){msg('This browser would not open storage: '+errText(e),'bad');$('#sync').disabled=true}})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db&&!busy)render()});
 </script>
 </body>
 </html>

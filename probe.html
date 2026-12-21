@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ring Probe</title>
+<meta name="claude:search" content="A Web Bluetooth test console for a Colmi-protocol smart ring. Connect, send read-only commands (battery, heart rate, steps, SpO2, sleep, live HR) and see every raw packet in a log you can copy. Dark utility page, mobile layout, like a serial terminal.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#0f1115;--fg:#e6e8ec;--mu:#8b93a1;--ac:#4cc9f0;--ok:#5bd68a;--bad:#ff6b6b;--card:#181b22;--bd:#2a2f3a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,system-ui,sans-serif;padding:12px max(12px,env(safe-area-inset-right)) 40px max(12px,env(safe-area-inset-left))}
+h1{font-size:18px;margin:4px 0 2px}
+p.s{color:var(--mu);margin:0 0 10px;font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<h1>Ring Probe</h1><p class="s"><a href="./" style="color:var(--ac)">Back to Ring Log</a></p>
+<p class="s">Open in Bluefy (iPhone). Force-quit Crest first. Commands here only read, except "Set time".</p>
+<style>
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;margin:10px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{background:#232834;color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;font-size:14px}
+button.p{background:var(--ac);color:#06232c;border:0;font-weight:600}
+button:disabled{opacity:.4}
+#st{font-weight:600}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+h2{font-size:13px;color:var(--mu);margin:0 0 8px;text-transform:uppercase;letter-spacing:.05em}
+input{background:#0b0d11;color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:10px;width:100%;font:13px ui-monospace,monospace}
+</style>
+<div class="card"><div class="row"><button class="p" id="bc">Connect ring</button><button id="ba">Show all devices</button><button id="bd" disabled>Disconnect</button></div>
+<div style="margin-top:8px">Status: <span id="st" class="bad">not connected</span></div></div>
+
+<style>.g button{flex:1 1 140px}</style>
+<div class="card"><h2>Read-only probes</h2><div class="row g">
+<button data-c="bat" disabled>Battery</button>
+<button data-c="hrset" disabled>HR log settings</button>
+<button data-c="hrlog" disabled>HR log (today)</button>
+<button data-c="hrlog1" disabled>HR log (yesterday)</button>
+<button data-c="steps0" disabled>Steps today</button>
+<button data-c="steps1" disabled>Steps yesterday</button>
+<button data-c="stress" disabled>Stress log (today)</button>
+<button data-c="stress1" disabled>Stress log (yesterday)</button>
+<button data-c="hrv" disabled>HRV log (today)</button>
+<button data-c="hrv1" disabled>HRV log (yesterday)</button>
+<button data-c="bsleep" disabled>Sleep (big data)</button>
+<button data-c="bspo2" disabled>SpO2 (big data)</button>
+<button data-c="btemp" disabled>Temp (big data)</button>
+</div></div>
+
+<div class="card"><h2>Live measurement (turns on LEDs)</h2><div style="font-size:44px;font-weight:700"><span id="hrv">--</span> <span style="font-size:14px;color:var(--mu)">bpm</span></div><div class="row g"><button id="ha" disabled>Live HR auto (start)</button>
+<label style="font-size:13px;color:var(--mu)">keepalive <select id="kp"><option value="0" selected>off</option><option value="20">20 s</option><option value="30">30 s</option><option value="10">10 s</option></select></label>
+<span id="hn" style="font-size:13px;color:var(--mu)">0 readings saved</span> <button id="cs">Copy readings CSV</button> <button id="cc">Clear readings</button>
+<button data-c="liveHR" disabled>Live HR</button>
+<button data-c="liveSpO2" disabled>Live SpO2</button>
+<button data-c="liveHRV" disabled>Live HRV</button>
+<button data-c="liveStop" disabled>Stop live</button>
+</div></div>
+
+<div class="card"><h2>Write</h2><div class="row g"><button data-c="time" disabled>Set ring clock to now</button></div></div>
+
+<div class="card"><h2>Custom packet</h2>
+<input id="hx" placeholder="hex, e.g. 03 (checksum is added, padded to 16 bytes)">
+<div class="row" style="margin-top:8px"><button id="sx" disabled>Send on command channel</button><button id="sb" disabled>Send on big-data channel (raw)</button></div></div>
+
+<div class="card"><h2>Log</h2>
+<div class="row"><button id="cp">Copy log</button><button id="cl">Clear</button></div>
+<textarea id="lg" readonly style="width:100%;height:340px;margin-top:8px;background:#0b0d11;color:#cfe;border:1px solid var(--bd);border-radius:8px;padding:8px;font:12px ui-monospace,monospace"></textarea></div>
+
+<script>
+const U='6e40fff0-b5a3-f393-e0a9-e50e24dcca9e',TX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',RX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const B='de5bf728-d711-4e47-af26-65e3012a5dc7',BTX='de5bf72a-d711-4e47-af26-65e3012a5dc7',BRX='de5bf729-d711-4e47-af26-65e3012a5dc7';
+const $=s=>document.querySelector(s);
+const S=n=>'0000'+n+'-0000-1000-8000-00805f9b34fb';
+let dev,tx,btx,t0=Date.now();
+const hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join(' ');
+function log(m){const l=$('#lg');l.value+=`[${((Date.now()-t0)/1000).toFixed(1)}s] ${m}\n`;l.scrollTop=l.scrollHeight}
+function pkt(cmd,data=[]){const p=new Array(16).fill(0);p[0]=cmd;data.forEach((v,i)=>p[i+1]=v);p[15]=p.slice(0,15).reduce((a,b)=>a+b,0)&255;return Uint8Array.from(p)}
+const bcd=n=>((n/10|0)<<4)|(n%10);
+function dayTs(off){const d=new Date();d.setDate(d.getDate()-off);return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/1000)}
+function le32(n){return [n&255,(n>>8)&255,(n>>16)&255,(n>>24)&255]}
+const big=id=>Uint8Array.from([0xbc,id,1,0,0xff,0,0xff]);
+const CMDS={
+ bat:()=>pkt(0x03),
+ hrset:()=>pkt(0x16,[1]),
+ hrlog:()=>pkt(0x15,le32(dayTs(0))),
+ hrlog1:()=>pkt(0x15,le32(dayTs(1))),
+ steps0:()=>pkt(0x43,[0,15,0,95,1]),
+ steps1:()=>pkt(0x43,[1,15,0,95,1]),
+ stress:()=>pkt(0x37,[0]),stress1:()=>pkt(0x37,[1]),hrv1:()=>pkt(0x39,[1]),
+ hrv:()=>pkt(0x39,[0]),
+ liveHR:()=>pkt(0x69,[1,1]),
+ liveSpO2:()=>pkt(0x69,[3,1]),
+ liveHRV:()=>pkt(0x69,[9,1]),
+ liveStop:()=>pkt(0x6a,[1,0,0]),
+ liveCont:()=>pkt(0x69,[1,3]),
+ time:()=>{const d=new Date();return pkt(0x01,[bcd(d.getFullYear()%100),bcd(d.getMonth()+1),bcd(d.getDate()),bcd(d.getHours()),bcd(d.getMinutes()),bcd(d.getSeconds()),1])}
+};
+const BIG={bsleep:0x27,bspo2:0x2a,btemp:0x25};
+function dec(a){
+ const c=a[0];
+ if(c===0x03)return `battery ${a[1]}%${a[2]?' charging':''}`;
+ if(c===0x69)return `live type=${a[1]} err=${a[2]} value=${a[3]}`;
+ if(c===0x43&&a[1]===0xf0)return `steps header: ${a[2]} packets`;
+ if(c===0x43)return `steps row: ${hex(a.slice(1,15))} (date bytes are BCD y/m/d, then slot, cals, steps, dist)`;
+ return '';
+}
+let lastLive=0,hrAuto=null,lastHR=0,wl=null,LQ=false,sStart=0,gotV=false,lastV=0,SAMPLES=[];try{SAMPLES=JSON.parse(localStorage.getItem('hrs')||'[]')}catch(e){}
+function saveS(){try{localStorage.setItem('hrs',JSON.stringify(SAMPLES))}catch(e){}$('#hn').textContent=SAMPLES.length+' readings saved'}
+function liveHook(a){if(a[0]===0x69&&a[1]===1){lastLive=Date.now();const v=a[3];if(v>0){$('#hrv').textContent=v;gotV=true;lastV=Date.now();if(v!==lastHR){lastHR=v;log('HR '+v+' bpm');if(hrAuto){SAMPLES.push([Math.floor(Date.now()/1000),v]);saveS()}}}}}
+function onRx(e){const a=new Uint8Array(e.target.value.buffer);liveHook(a);if(a[0]===0x69&&a[1]===1&&LQ)return;const d=dec(a);log('RX  '+hex(a)+(d?'   <- '+d:''))}
+let hrKeep=null;
+function stopAuto(){if(hrAuto){clearInterval(hrAuto);hrAuto=null}if(hrKeep){clearInterval(hrKeep);hrKeep=null}$('#ha').textContent='Live HR auto (start)';try{wl&&wl.release()}catch(e){}}
+function startSess(){sStart=Date.now();gotV=false;lastHR=0;lastLive=Date.now();send(tx,CMDS.liveHR())}
+$('#ha').onclick=async()=>{
+ if(hrAuto){stopAuto();LQ=false;send(tx,CMDS.liveStop());send(tx,CMDS.liveStop());return}
+ try{wl=await navigator.wakeLock.request('screen');log('wake lock on')}catch(e){log('wake lock unavailable: '+((e&&e.message)||e))}
+ LQ=true;startSess();
+ hrAuto=setInterval(()=>{const n=Date.now();
+  if(n-lastLive>5000){log('ring went quiet, restarting');startSess()}
+  else if(gotV&&n-lastV>1500){log('reading done, restarting');send(tx,CMDS.liveStop());setTimeout(()=>hrAuto&&startSess(),400)}
+  else if(!gotV&&n-sStart>55000){log('no reading in 55s, restarting');send(tx,CMDS.liveStop());setTimeout(()=>hrAuto&&startSess(),400)}},500);
+ const kv=+$('#kp').value;if(kv>0)hrKeep=setInterval(()=>{log('keepalive (69 01 03)');send(tx,CMDS.liveCont())},kv*1000);
+ $('#ha').textContent='Stop auto'};
+$('#cs').onclick=()=>{const t='unix,bpm\n'+SAMPLES.map(x=>x.join(',')).join('\n');navigator.clipboard.writeText(t).then(()=>log('CSV copied ('+SAMPLES.length+' rows)'),()=>log(t))};
+$('#cc').onclick=()=>{SAMPLES=[];saveS()};
+function onBig(e){const a=new Uint8Array(e.target.value.buffer);log('BIG '+a.length+'B '+hex(a))}
+async function send(ch,a){log((ch===btx?'TXB ':'TX  ')+hex(a));try{await (ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(a):ch.writeValue(a))}catch(e){log('write error: '+e.message)}}
+function ui(on){document.querySelectorAll('button[data-c],#sx,#sb,#bd,#ha').forEach(b=>b.disabled=!on);$('#bc').disabled=on;const s=$('#st');s.textContent=on?'connected':'not connected';s.className=on?'ok':'bad'}
+let ALL=false;
+async function go(all){ALL=all;log('button tapped, scanning'+(all?' (all devices)':'')+'...');
+ if(!navigator.bluetooth){log('Web Bluetooth not available here. Open this page in Bluefy.');return}
+ try{
+  const opt=[U,B,S('180a'),S('fee7')];dev=await navigator.bluetooth.requestDevice(ALL?{acceptAllDevices:true,optionalServices:opt}:{filters:[{namePrefix:'ACTIVEPLUS'},{namePrefix:'Active'},{namePrefix:'R0'},{services:[S('fee7')]}],optionalServices:opt});ALL=false;
+  dev.addEventListener('gattserverdisconnected',()=>{log('disconnected');stopAuto();ui(false)});
+  log('connecting to '+dev.name);
+  const sv=await dev.gatt.connect();
+  const s1=await sv.getPrimaryService(U);tx=await s1.getCharacteristic(TX);
+  const rx=await s1.getCharacteristic(RX);await rx.startNotifications();rx.addEventListener('characteristicvaluechanged',onRx);
+  try{const s2=await sv.getPrimaryService(B);btx=await s2.getCharacteristic(BTX);const brx=await s2.getCharacteristic(BRX);await brx.startNotifications();brx.addEventListener('characteristicvaluechanged',onBig)}catch(e){log('big-data service: '+e.message)}
+  try{const di=await sv.getPrimaryService(S('180a'));for(const [n,u] of [['hw',S('2a27')],['fw',S('2a26')]]){const v=await (await di.getCharacteristic(u)).readValue();log(n+': '+new TextDecoder().decode(v))}}catch(e){}
+  ui(true);log('ready');
+ }catch(e){log('connect failed: type='+typeof e+' str='+String(e)+' name='+(e&&e.name)+' msg='+(e&&e.message)+' json='+(function(){try{return JSON.stringify(e,Object.getOwnPropertyNames(Object(e)))}catch(x){return '?'}})())}
+}
+$('#bc').onclick=()=>go(false);$('#ba').onclick=()=>go(true);
+$('#bd').onclick=()=>{dev&&dev.gatt.connected&&dev.gatt.disconnect()};
+document.querySelectorAll('button[data-c]').forEach(b=>b.onclick=()=>{
+ const k=b.dataset.c;
+ if(k==='liveStop'){stopAuto();LQ=false;send(tx,CMDS.liveStop());send(tx,CMDS.liveStop());return}
+ if(BIG[k]){btx?send(btx,big(BIG[k])):log('no big-data channel');return}
+ send(tx,CMDS[k]());
+});
+function parseHex(){return $('#hx').value.trim().split(/[\s,]+/).filter(Boolean).map(x=>parseInt(x,16))}
+$('#sx').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)||d.length>15){log('bad hex');return}send(tx,pkt(d[0],d.slice(1)))};
+$('#sb').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)){log('bad hex');return}send(btx,Uint8Array.from(d))};
+$('#cp').onclick=async()=>{try{await navigator.clipboard.writeText($('#lg').value);log('copied')}catch(e){$('#lg').select();log('select-all done, copy manually')}};
+$('#cl').onclick=()=>{$('#lg').value=''};
+saveS();log('page ready v11. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
+</script>
+</body>
+</html>
