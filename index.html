@@ -48,6 +48,7 @@ input{background:#0b0d11;color:var(--fg);border:1px solid var(--bd);border-radiu
 
 <div class="card"><h2>Live measurement (turns on LEDs)</h2><div style="font-size:44px;font-weight:700"><span id="hrv">--</span> <span style="font-size:14px;color:var(--mu)">bpm</span></div><div class="row g"><button id="ha" disabled>Live HR auto (start)</button>
 <label style="font-size:13px;color:var(--mu)">keepalive <select id="kp"><option value="0" selected>off</option><option value="20">20 s</option><option value="30">30 s</option><option value="10">10 s</option></select></label>
+<span id="hn" style="font-size:13px;color:var(--mu)">0 readings saved</span> <button id="cs">Copy readings CSV</button> <button id="cc">Clear readings</button>
 <button data-c="liveHR" disabled>Live HR</button>
 <button data-c="liveSpO2" disabled>Live SpO2</button>
 <button data-c="liveHRV" disabled>Live HRV</button>
@@ -102,18 +103,25 @@ function dec(a){
  if(c===0x43)return `steps row: ${hex(a.slice(1,15))} (date bytes are BCD y/m/d, then slot, cals, steps, dist)`;
  return '';
 }
-let lastLive=0,hrAuto=null,lastHR=0,wl=null;
-function liveHook(a){if(a[0]===0x69&&a[1]===1){lastLive=Date.now();const v=a[3];if(v>0){$('#hrv').textContent=v;if(v!==lastHR){lastHR=v;log('HR '+v+' bpm')}}}}
-function onRx(e){const a=new Uint8Array(e.target.value.buffer);const d=dec(a);log('RX  '+hex(a)+(d?'   <- '+d:''));liveHook(a)}
+let lastLive=0,hrAuto=null,lastHR=0,wl=null,LQ=false,sStart=0,gotV=false,lastV=0,SAMPLES=[];try{SAMPLES=JSON.parse(localStorage.getItem('hrs')||'[]')}catch(e){}
+function saveS(){try{localStorage.setItem('hrs',JSON.stringify(SAMPLES))}catch(e){}$('#hn').textContent=SAMPLES.length+' readings saved'}
+function liveHook(a){if(a[0]===0x69&&a[1]===1){lastLive=Date.now();const v=a[3];if(v>0){$('#hrv').textContent=v;gotV=true;lastV=Date.now();if(v!==lastHR){lastHR=v;log('HR '+v+' bpm');if(hrAuto){SAMPLES.push([Math.floor(Date.now()/1000),v]);saveS()}}}}}
+function onRx(e){const a=new Uint8Array(e.target.value.buffer);liveHook(a);if(a[0]===0x69&&a[1]===1&&LQ)return;const d=dec(a);log('RX  '+hex(a)+(d?'   <- '+d:''))}
 let hrKeep=null;
 function stopAuto(){if(hrAuto){clearInterval(hrAuto);hrAuto=null}if(hrKeep){clearInterval(hrKeep);hrKeep=null}$('#ha').textContent='Live HR auto (start)';try{wl&&wl.release()}catch(e){}}
+function startSess(){sStart=Date.now();gotV=false;lastHR=0;lastLive=Date.now();send(tx,CMDS.liveHR())}
 $('#ha').onclick=async()=>{
- if(hrAuto){stopAuto();send(tx,CMDS.liveStop());return}
+ if(hrAuto){stopAuto();LQ=false;send(tx,CMDS.liveStop());send(tx,CMDS.liveStop());return}
  try{wl=await navigator.wakeLock.request('screen');log('wake lock on')}catch(e){log('wake lock unavailable: '+((e&&e.message)||e))}
- lastHR=0;send(tx,CMDS.liveHR());lastLive=Date.now();
- hrAuto=setInterval(()=>{if(Date.now()-lastLive>5000){log('no live packets for 5s, restarting');send(tx,CMDS.liveHR());lastLive=Date.now()}},1000);
+ LQ=true;startSess();
+ hrAuto=setInterval(()=>{const n=Date.now();
+  if(n-lastLive>5000){log('ring went quiet, restarting');startSess()}
+  else if(gotV&&n-lastV>1500){log('reading done, restarting');send(tx,CMDS.liveStop());setTimeout(()=>hrAuto&&startSess(),400)}
+  else if(!gotV&&n-sStart>55000){log('no reading in 55s, restarting');send(tx,CMDS.liveStop());setTimeout(()=>hrAuto&&startSess(),400)}},500);
  const kv=+$('#kp').value;if(kv>0)hrKeep=setInterval(()=>{log('keepalive (69 01 03)');send(tx,CMDS.liveCont())},kv*1000);
  $('#ha').textContent='Stop auto'};
+$('#cs').onclick=()=>{const t='unix,bpm\n'+SAMPLES.map(x=>x.join(',')).join('\n');navigator.clipboard.writeText(t).then(()=>log('CSV copied ('+SAMPLES.length+' rows)'),()=>log(t))};
+$('#cc').onclick=()=>{SAMPLES=[];saveS()};
 function onBig(e){const a=new Uint8Array(e.target.value.buffer);log('BIG '+a.length+'B '+hex(a))}
 async function send(ch,a){log((ch===btx?'TXB ':'TX  ')+hex(a));try{await (ch.writeValueWithoutResponse?ch.writeValueWithoutResponse(a):ch.writeValue(a))}catch(e){log('write error: '+e.message)}}
 function ui(on){document.querySelectorAll('button[data-c],#sx,#sb,#bd,#ha').forEach(b=>b.disabled=!on);$('#bc').disabled=on;const s=$('#st');s.textContent=on?'connected':'not connected';s.className=on?'ok':'bad'}
@@ -136,7 +144,7 @@ $('#bc').onclick=()=>go(false);$('#ba').onclick=()=>go(true);
 $('#bd').onclick=()=>{dev&&dev.gatt.connected&&dev.gatt.disconnect()};
 document.querySelectorAll('button[data-c]').forEach(b=>b.onclick=()=>{
  const k=b.dataset.c;
- if(k==='liveStop'){stopAuto();send(tx,CMDS.liveStop());send(tx,CMDS.liveStop());return}
+ if(k==='liveStop'){stopAuto();LQ=false;send(tx,CMDS.liveStop());send(tx,CMDS.liveStop());return}
  if(BIG[k]){btx?send(btx,big(BIG[k])):log('no big-data channel');return}
  send(tx,CMDS[k]());
 });
@@ -145,7 +153,7 @@ $('#sx').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)||d.length>1
 $('#sb').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)){log('bad hex');return}send(btx,Uint8Array.from(d))};
 $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText($('#lg').value);log('copied')}catch(e){$('#lg').select();log('select-all done, copy manually')}};
 $('#cl').onclick=()=>{$('#lg').value=''};
-log('page ready v9. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
+saveS();log('page ready v10. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
 </script>
 </body>
 </html>
