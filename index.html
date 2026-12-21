@@ -39,8 +39,10 @@ input{background:#0b0d11;color:var(--fg);border:1px solid var(--bd);border-radiu
 <button data-c="hrlog1" disabled>HR log (yesterday)</button>
 <button data-c="steps0" disabled>Steps today</button>
 <button data-c="steps1" disabled>Steps yesterday</button>
-<button data-c="stress" disabled>Stress log (guess)</button>
-<button data-c="hrv" disabled>HRV log (guess)</button>
+<button data-c="stress" disabled>Stress log (today)</button>
+<button data-c="stress1" disabled>Stress log (yesterday)</button>
+<button data-c="hrv" disabled>HRV log (today)</button>
+<button data-c="hrv1" disabled>HRV log (yesterday)</button>
 <button data-c="bsleep" disabled>Sleep (big data)</button>
 <button data-c="bspo2" disabled>SpO2 (big data)</button>
 <button data-c="btemp" disabled>Temp (big data)</button>
@@ -85,7 +87,7 @@ const CMDS={
  hrlog1:()=>pkt(0x15,le32(dayTs(1))),
  steps0:()=>pkt(0x43,[0,15,0,95,1]),
  steps1:()=>pkt(0x43,[1,15,0,95,1]),
- stress:()=>pkt(0x37,[0]),
+ stress:()=>pkt(0x37,[0]),stress1:()=>pkt(0x37,[1]),hrv1:()=>pkt(0x39,[1]),
  hrv:()=>pkt(0x39,[0]),
  liveHR:()=>pkt(0x69,[1,1]),
  liveSpO2:()=>pkt(0x69,[3,1]),
@@ -153,7 +155,7 @@ $('#sx').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)||d.length>1
 $('#sb').onclick=()=>{const d=parseHex();if(!d.length||d.some(isNaN)){log('bad hex');return}send(btx,Uint8Array.from(d))};
 $('#cp').onclick=async()=>{try{await navigator.clipboard.writeText($('#lg').value);log('copied')}catch(e){$('#lg').select();log('select-all done, copy manually')}};
 $('#cl').onclick=()=>{$('#lg').value=''};
-saveS();log('page ready v10. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
+saveS();log('page ready v11. Bluetooth API: '+(navigator.bluetooth?'yes':'no')+', secure context: '+window.isSecureContext+', framed: '+(window.top!==window));
 </script>
 </body>
 </html>
